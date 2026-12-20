@@ -769,6 +769,21 @@ async function removeChannel(id: string): Promise<void> {
 }
 
 /**
+ * Opens this app's notification settings in the system settings. Android only: other platforms reject.
+ *
+ * @example
+ * ```typescript
+ * import { openNotificationSettings } from '@choochmeque/tauri-plugin-notifications-api';
+ * await openNotificationSettings();
+ * ```
+ *
+ * @returns A promise indicating the success or failure of the operation.
+ */
+async function openNotificationSettings(): Promise<void> {
+  await invoke("plugin:notifications|open_notification_settings");
+}
+
+/**
  * Retrieves the list of notification channels.
  *
  * @example
@@ -914,6 +929,7 @@ export {
   removeAllActive,
   createChannel,
   removeChannel,
+  openNotificationSettings,
   channels,
   onNotificationReceived,
   onAction,

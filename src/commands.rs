@@ -196,6 +196,15 @@ pub fn delete_channel<R: Runtime>(
     notification.delete_channel(id)
 }
 
+/// Open this app's notification settings in the system settings (Android only; other platforms return an error).
+#[command]
+pub fn open_notification_settings<R: Runtime>(
+    _app: AppHandle<R>,
+    notification: State<'_, Notifications<R>>,
+) -> Result<()> {
+    notification.open_notification_settings()
+}
+
 #[command]
 pub fn list_channels<R: Runtime>(
     _app: AppHandle<R>,

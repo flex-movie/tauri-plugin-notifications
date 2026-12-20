@@ -340,6 +340,13 @@ impl<R: Runtime> Notifications<R> {
         )))
     }
 
+    /// Open the app's notification settings (Android only).
+    pub fn open_notification_settings(&self) -> crate::Result<()> {
+        Err(crate::Error::Io(std::io::Error::other(
+            "Opening the notification settings is only supported on Android",
+        )))
+    }
+
     /// List notification channels (not supported on macOS).
     pub fn list_channels(&self) -> crate::Result<Vec<crate::Channel>> {
         Err(crate::Error::Io(std::io::Error::other(
