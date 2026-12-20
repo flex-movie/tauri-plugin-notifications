@@ -28,6 +28,15 @@ pub async fn is_permission_granted<R: Runtime>(
     }
 }
 
+/// The OS permission as a state, without asking. The Flex app reads it before deciding whether to prompt.
+#[command]
+pub async fn permission_state<R: Runtime>(
+    _app: AppHandle<R>,
+    notification: State<'_, Notifications<R>>,
+) -> Result<PermissionState> {
+    notification.permission_state().await
+}
+
 #[command]
 pub async fn request_permission<R: Runtime>(
     _app: AppHandle<R>,
