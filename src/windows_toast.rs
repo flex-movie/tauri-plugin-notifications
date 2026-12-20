@@ -139,10 +139,10 @@ impl DecodedActivation {
 
     /// `notificationClicked` payload, or `None` for a button activation.
     pub fn click_payload(&self) -> Option<Value> {
-        self.is_tap.then(|| {
-            self.notification
-                .clone()
-                .unwrap_or_else(|| serde_json::json!({ "id": Value::Null, "data": {} }))
+        self.is_tap.then(|| match &self.notification {
+            Some(launch) if is_remote_launch(launch) => remote_click_payload(launch),
+            Some(launch) => launch.clone(),
+            None => serde_json::json!({ "id": Value::Null, "data": {} }),
         })
     }
 
@@ -153,6 +153,35 @@ impl DecodedActivation {
             self.group.clone().unwrap_or_default(),
         ))
     }
+}
+
+/// A toast the plugin posted itself carries `{id, data}` in `launch=`. One that WNS delivered carries whatever the server put
+/// there (flex-api: the push event, `{type, payload}`), so a launch with neither key came from a push.
+fn is_remote_launch(launch: &Value) -> bool {
+    launch
+        .as_object()
+        .is_some_and(|map| !map.is_empty() && !map.contains_key("id") && !map.contains_key("data"))
+}
+
+/// The tap of a pushed toast in the shape of every other platform: custom data as a string map, the event as a JSON string
+/// under `event` (what the FCM path delivers and what the app's `eventLabel` reads).
+fn remote_click_payload(launch: &Value) -> Value {
+    serde_json::json!({ "id": Value::Null, "data": { "event": launch.to_string() } })
+}
+
+/// `notification` event for a push that arrived with the app open: title and body are the toast's first two `<text>` lines,
+/// `launch` its `launch=` attribute (the event JSON). Same fields as the other platforms (`title`, `body`, `extra`).
+#[cfg_attr(not(feature = "push-notifications"), allow(dead_code))]
+pub fn arrival_payload(texts: &[String], launch: &str) -> Value {
+    let mut extra = Map::new();
+    if !launch.is_empty() {
+        extra.insert("event".to_string(), Value::String(launch.to_string()));
+    }
+    serde_json::json!({
+        "title": texts.first().cloned().unwrap_or_default(),
+        "body": texts.get(1).cloned().unwrap_or_default(),
+        "extra": extra,
+    })
 }
 
 pub fn decode_activation(
@@ -562,5 +591,48 @@ mod tests {
             permission_state_for_setting_error(0x8007_0005_u32.cast_signed(), false),
             None
         );
+    }
+
+    #[test]
+    fn a_tap_on_a_pushed_toast_carries_the_event_as_a_string_under_data() {
+        // What flex-api puts in `launch=`: the event itself.
+        let launch = r#"{"type":"social.follow","payload":{"userId":"7"}}"#;
+        let decoded = decode_activation(launch, &HashMap::new());
+        let click = decoded.click_payload().expect("a tap");
+        assert_eq!(click["id"], Value::Null);
+        let event: Value = serde_json::from_str(click["data"]["event"].as_str().expect("event is a string"))
+            .expect("event is JSON");
+        assert_eq!(event["type"], "social.follow");
+        assert_eq!(event["payload"]["userId"], "7");
+        assert!(decoded.claim_key().is_none());
+    }
+
+    #[test]
+    fn a_tap_on_a_toast_the_plugin_posted_is_left_alone() {
+        let launch = r#"{"id":42,"data":{"sessionId":"s-1"}}"#;
+        let click = decode_activation(launch, &HashMap::new())
+            .click_payload()
+            .expect("a tap");
+        assert_eq!(click, serde_json::json!({ "id": 42, "data": { "sessionId": "s-1" } }));
+    }
+
+    #[test]
+    fn a_tap_with_no_launch_is_an_empty_tap() {
+        let click = decode_activation("", &HashMap::new())
+            .click_payload()
+            .expect("a tap");
+        assert_eq!(click, serde_json::json!({ "id": Value::Null, "data": {} }));
+    }
+
+    #[test]
+    fn an_arrival_reports_title_body_and_the_event() {
+        let texts = vec!["Ana followed you".to_string(), "Tap to open".to_string()];
+        let payload = arrival_payload(&texts, r#"{"type":"social.follow","payload":{}}"#);
+        assert_eq!(payload["title"], "Ana followed you");
+        assert_eq!(payload["body"], "Tap to open");
+        assert_eq!(payload["extra"]["event"], r#"{"type":"social.follow","payload":{}}"#);
+        let bare = arrival_payload(&[], "");
+        assert_eq!(bare["title"], "");
+        assert!(bare["extra"].as_object().expect("object").is_empty());
     }
 }

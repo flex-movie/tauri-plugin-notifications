@@ -24,7 +24,7 @@ use windows::Data::Xml::Dom::{XmlDocument, XmlElement};
 use windows::Foundation::{DateTime, IPropertyValue, TypedEventHandler};
 #[cfg(feature = "push-notifications")]
 use windows::Networking::PushNotifications::{
-    PushNotificationChannel, PushNotificationChannelManager,
+    PushNotificationChannel, PushNotificationChannelManager, PushNotificationReceivedEventArgs,
 };
 use windows::UI::Notifications::{
     NotificationSetting, ScheduledToastNotification, ToastActivatedEventArgs, ToastDismissalReason,
@@ -177,8 +177,30 @@ pub struct WindowsPlugin {
     /// config).
     com_cookie: RwLock<Option<u32>>,
     #[cfg(feature = "push-notifications")]
-    push_channel: RwLock<Option<PushNotificationChannel>>,
+    push_channel: RwLock<Option<OpenChannel>>,
 }
+
+/// The channel this process holds, with the token of its `PushNotificationReceived` handler so a re-registration can detach
+/// it first (the same channel object can come back, and a second handler would report every push twice).
+#[cfg(feature = "push-notifications")]
+struct OpenChannel {
+    channel: PushNotificationChannel,
+    received_token: i64,
+}
+
+/// What `CreatePushNotificationChannelForApplicationAsync` returned.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushChannelInfo {
+    /// `https://*.notify.windows.com/...`: what the server POSTs to.
+    pub uri: String,
+    /// When WNS expires the channel (about 30 days out), milliseconds since the Unix epoch. `None` if Windows gave no usable time.
+    pub expires_at_ms: Option<i64>,
+}
+
+/// Message of the error an unpackaged run gets. The JS side matches on the prefix.
+pub const NO_PACKAGE_IDENTITY: &str = "no package identity: WNS push needs the MSIX package (Microsoft Store build); this is an unpackaged or development run";
+
 
 /// COM activator that receives toast activations from Action Center, including
 /// the cold-start case where Windows launches the exe via the manifest's
@@ -399,22 +421,50 @@ impl WindowsPlugin {
         }
     }
 
+    /// Asks WNS for this app's channel. Needs the package identity of the MSIX build: an unpackaged run gets a plain error
+    /// ([`NO_PACKAGE_IDENTITY`]), never a crash. Call it at every start: the URI expires and Windows hands back a valid one.
     // `self` is only touched by the push-notifications body; the stub compiled
     // when the feature is off must keep the same signature for its call site.
     #[cfg_attr(not(feature = "push-notifications"), allow(clippy::unused_self))]
-    fn open_push_channel(&self) -> crate::Result<String> {
+    fn open_push_channel(&self) -> crate::Result<PushChannelInfo> {
         #[cfg(feature = "push-notifications")]
         {
+            if !self.packaged {
+                return Err(crate::Error::Io(std::io::Error::other(NO_PACKAGE_IDENTITY)));
+            }
             let channel =
                 PushNotificationChannelManager::CreatePushNotificationChannelForApplicationAsync()?
                     .join()?;
             let uri = channel.Uri()?.to_string_lossy();
-            *self
+            let expires_at_ms = channel
+                .ExpirationTime()
+                .ok()
+                .and_then(|dt| windows_datetime_to_unix(dt).ok())
+                .and_then(|t| i64::try_from(t.unix_timestamp_nanos() / 1_000_000).ok());
+            let received_token = channel.PushNotificationReceived(&TypedEventHandler::new(
+                |_, args: Ref<'_, PushNotificationReceivedEventArgs>| {
+                    if let Some(args) = args.as_ref() {
+                        report_arrival(args);
+                    }
+                    // Never `SetCancel`: Windows still shows the toast, the app only learns that it arrived.
+                    Ok(())
+                },
+            ))?;
+            let previous = self
                 .push_channel
                 .write()
-                .map_err(|_| crate::Error::Io(std::io::Error::other("Lock poisoned")))? =
-                Some(channel);
-            Ok(uri)
+                .map_err(|_| crate::Error::Io(std::io::Error::other("Lock poisoned")))?
+                .replace(OpenChannel {
+                    channel,
+                    received_token,
+                });
+            if let Some(previous) = previous {
+                // Outside the lock: a WinRT call.
+                let _ = previous
+                    .channel
+                    .RemovePushNotificationReceived(previous.received_token);
+            }
+            Ok(PushChannelInfo { uri, expires_at_ms })
         }
         #[cfg(not(feature = "push-notifications"))]
         {
@@ -431,13 +481,14 @@ impl WindowsPlugin {
             // Take the channel out in its own statement so the write guard is
             // released before calling into WinRT — `Close()` is a cross-process
             // call and shouldn't run with the lock held.
-            let channel = self
+            let open = self
                 .push_channel
                 .write()
                 .map_err(|_| crate::Error::Io(std::io::Error::other("Lock poisoned")))?
                 .take();
-            if let Some(channel) = channel {
-                channel.Close()?;
+            if let Some(open) = open {
+                let _ = open.channel.RemovePushNotificationReceived(open.received_token);
+                open.channel.Close()?;
             }
             Ok(())
         }
@@ -447,6 +498,37 @@ impl WindowsPlugin {
                 "Push notifications feature not enabled",
             )))
         }
+    }
+}
+
+/// A push arrived while the app is running: tell the webview (`notification`, the shape the other platforms use). Windows
+/// shows the toast itself either way.
+#[cfg(feature = "push-notifications")]
+fn report_arrival(args: &PushNotificationReceivedEventArgs) {
+    let Ok(toast) = args.ToastNotification() else {
+        return;
+    };
+    let Ok(doc) = toast.Content() else {
+        return;
+    };
+    let texts = doc
+        .GetElementsByTagName(&HSTRING::from("text"))
+        .map(|nodes| {
+            (0..nodes.Length().unwrap_or(0))
+                .filter_map(|i| nodes.Item(i).ok())
+                .filter_map(|node| node.InnerText().ok())
+                .map(|text| text.to_string_lossy())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let launch = doc
+        .DocumentElement()
+        .and_then(|root| root.GetAttribute(&HSTRING::from("launch")))
+        .map(|value| value.to_string_lossy())
+        .unwrap_or_default();
+    let payload = crate::windows_toast::arrival_payload(&texts, &launch);
+    if let Err(e) = crate::listeners::trigger("notification", payload.to_string()) {
+        log::warn!("Failed to report a push that arrived: {e}");
     }
 }
 
@@ -967,6 +1049,12 @@ impl<R: Runtime> Notifications<R> {
 
     #[allow(unknown_lints, clippy::unused_async, clippy::unused_async_trait_impl)]
     pub async fn register_for_push_notifications(&self) -> crate::Result<String> {
+        self.plugin.open_push_channel().map(|info| info.uri)
+    }
+
+    /// Like [`Self::register_for_push_notifications`], with the channel's expiry.
+    #[allow(unknown_lints, clippy::unused_async, clippy::unused_async_trait_impl)]
+    pub async fn push_channel(&self) -> crate::Result<PushChannelInfo> {
         self.plugin.open_push_channel()
     }
 
