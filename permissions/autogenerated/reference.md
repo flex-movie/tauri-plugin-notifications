@@ -29,6 +29,7 @@ It allows all notification related features.
 - `allow-list-channels`
 - `allow-delete-channel`
 - `allow-create-channel`
+- `allow-open-notification-settings`
 - `allow-permission-state`
 - `allow-set-click-listener-active`
 - `allow-list-distributors`
@@ -378,6 +379,32 @@ Enables the notify command without any pre-configured scope.
 <td>
 
 Denies the notify command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notifications:allow-open-notification-settings`
+
+</td>
+<td>
+
+Enables the open_notification_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notifications:deny-open-notification-settings`
+
+</td>
+<td>
+
+Denies the open_notification_settings command without any pre-configured scope.
 
 </td>
 </tr>

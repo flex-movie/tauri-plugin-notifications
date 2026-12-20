@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "list_channels",
     "delete_channel",
     "create_channel",
+    "open_notification_settings",
     "permission_state",
     "set_click_listener_active",
     "list_distributors",

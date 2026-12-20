@@ -4,9 +4,12 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.webkit.WebView
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
@@ -353,6 +356,31 @@ class NotificationPlugin(private val activity: Activity): Plugin(activity) {
   @Command
   fun deleteChannel(invoke: Invoke) {
     channelManager.deleteChannel(invoke)
+  }
+
+  /**
+   * Opens this app's page in the system notification settings. ACTION_APP_NOTIFICATION_SETTINGS needs API 26; older
+   * systems (and a device with no handler for it) get the app's details page, where Notifications is one tap away.
+   */
+  @Command
+  fun openNotificationSettings(invoke: Invoke) {
+    val packageName = activity.packageName
+    val notificationSettings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+      .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+    val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+    val intents = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) listOf(notificationSettings, appDetails) else listOf(appDetails)
+    for (intent in intents) {
+      try {
+        activity.startActivity(intent)
+        invoke.resolve()
+        return
+      } catch (e: ActivityNotFoundException) {
+        Logger.warn(Logger.tags("Notifications"), "No activity for ${intent.action}: ${e.message}")
+      } catch (e: SecurityException) {
+        Logger.warn(Logger.tags("Notifications"), "Not allowed to open ${intent.action}: ${e.message}")
+      }
+    }
+    invoke.reject("No settings screen could be opened")
   }
 
   @Command

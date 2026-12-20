@@ -192,6 +192,20 @@ impl<R: Runtime> Notifications<R> {
         )));
     }
 
+    /// Open this app's notification settings (Android `ACTION_APP_NOTIFICATION_SETTINGS`). iOS and macOS have a settings URL
+    /// the host app opens itself, so this is Android only.
+    pub fn open_notification_settings(&self) -> crate::Result<()> {
+        #[cfg(target_os = "android")]
+        return self
+            .0
+            .run_mobile_plugin("openNotificationSettings", ())
+            .map_err(Into::into);
+        #[cfg(not(target_os = "android"))]
+        return Err(crate::Error::Io(std::io::Error::other(
+            "Opening the notification settings is only supported on Android",
+        )));
+    }
+
     pub fn list_channels(&self) -> crate::Result<Vec<Channel>> {
         #[cfg(target_os = "android")]
         return self

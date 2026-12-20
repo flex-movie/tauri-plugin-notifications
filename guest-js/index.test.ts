@@ -28,6 +28,7 @@ import {
   removeAllActive,
   createChannel,
   removeChannel,
+  openNotificationSettings,
   channels,
   onNotificationReceived,
   onAction,
@@ -835,6 +836,18 @@ describe("Notification Functions", () => {
       expect(mockInvoke).toHaveBeenCalledWith(
         "plugin:notifications|create_channel",
         { channel },
+      );
+    });
+  });
+
+  describe("openNotificationSettings", () => {
+    it("should ask the plugin to open the app's notification settings", async () => {
+      mockInvoke.mockResolvedValue(undefined);
+
+      await openNotificationSettings();
+
+      expect(mockInvoke).toHaveBeenCalledWith(
+        "plugin:notifications|open_notification_settings",
       );
     });
   });
