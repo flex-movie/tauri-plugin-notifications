@@ -43,6 +43,7 @@ const COMMANDS: &[&str] = &[
     "list_distributors",
     "set_distributor",
     "set_token",
+    "get_push_channel",
 ];
 
 fn main() {

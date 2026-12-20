@@ -38,6 +38,8 @@ pub struct WindowsConfig {
 }
 
 pub use models::*;
+#[cfg(all(target_os = "windows", not(feature = "notify-rust")))]
+pub use windows::{NO_PACKAGE_IDENTITY, PushChannelInfo};
 pub use tauri::plugin::PermissionState;
 
 #[cfg(all(
@@ -338,6 +340,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R, Option<PluginConfig>> {
             commands::set_distributor,
             #[cfg(all(desktop, target_os = "linux", feature = "push-notifications"))]
             commands::set_token,
+            #[cfg(all(target_os = "windows", not(feature = "notify-rust")))]
+            commands::get_push_channel,
         ])
         .setup(|app, api| {
             #[cfg(desktop)]

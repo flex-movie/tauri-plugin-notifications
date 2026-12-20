@@ -255,6 +255,32 @@ Denies the get_pending command without any pre-configured scope.
 <tr>
 <td>
 
+`notifications:allow-get-push-channel`
+
+</td>
+<td>
+
+Enables the get_push_channel command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notifications:deny-get-push-channel`
+
+</td>
+<td>
+
+Denies the get_push_channel command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `notifications:allow-is-permission-granted`
 
 </td>

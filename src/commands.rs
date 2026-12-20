@@ -44,6 +44,16 @@ pub async fn register_for_push_notifications<R: Runtime>(
     notification.register_for_push_notifications().await
 }
 
+/// Windows only: the WNS channel with its expiry (`register_for_push_notifications` returns just the URI).
+#[cfg(all(target_os = "windows", not(feature = "notify-rust")))]
+#[command]
+pub async fn get_push_channel<R: Runtime>(
+    _app: AppHandle<R>,
+    notification: State<'_, Notifications<R>>,
+) -> Result<crate::PushChannelInfo> {
+    notification.push_channel().await
+}
+
 #[command]
 pub async fn unregister_for_push_notifications<R: Runtime>(
     _app: AppHandle<R>,
