@@ -163,7 +163,6 @@ const MAX_PENDING_CLICKS: usize = 32;
 pub struct WindowsPlugin {
     app_id: String,
     packaged: bool,
-    notifier: ToastNotifier,
     action_types: RwLock<HashMap<String, ActionType>>,
     click_listener_active: RwLock<bool>,
     /// Cold-start activation payloads queued before any JS listener has
@@ -200,7 +199,6 @@ pub struct PushChannelInfo {
 
 /// Message of the error an unpackaged run gets. The JS side matches on the prefix.
 pub const NO_PACKAGE_IDENTITY: &str = "no package identity: WNS push needs the MSIX package (Microsoft Store build); this is an unpackaged or development run";
-
 
 /// COM activator that receives toast activations from Action Center, including
 /// the cold-start case where Windows launches the exe via the manifest's
@@ -331,6 +329,16 @@ impl IClassFactory_Impl for ToastActivatorFactory_Impl {
 }
 
 impl WindowsPlugin {
+    /// Made when it is needed, not at start: with the notification service of Windows switched off this fails with
+    /// `WPN_E_PLATFORM_UNAVAILABLE`, and an app that only wants to open must not end there.
+    fn notifier(&self) -> windows::core::Result<ToastNotifier> {
+        if self.packaged {
+            ToastNotificationManager::CreateToastNotifier()
+        } else {
+            ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&self.app_id))
+        }
+    }
+
     fn action_types(&self) -> crate::Result<HashMap<String, ActionType>> {
         Ok(self
             .action_types
@@ -487,7 +495,9 @@ impl WindowsPlugin {
                 .map_err(|_| crate::Error::Io(std::io::Error::other("Lock poisoned")))?
                 .take();
             if let Some(open) = open {
-                let _ = open.channel.RemovePushNotificationReceived(open.received_token);
+                let _ = open
+                    .channel
+                    .RemovePushNotificationReceived(open.received_token);
                 open.channel.Close()?;
             }
             Ok(())
@@ -536,19 +546,13 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
     app: &AppHandle<R>,
     _api: PluginApi<R, C>,
     windows_config: WindowsConfig,
-) -> crate::Result<Notifications<R>> {
+) -> Notifications<R> {
     let app_id = app.config().identifier.clone();
     let packaged = is_packaged();
-    let notifier = if packaged {
-        ToastNotificationManager::CreateToastNotifier()?
-    } else {
-        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&app_id))?
-    };
 
     let plugin = Arc::new(WindowsPlugin {
         app_id,
         packaged,
-        notifier,
         action_types: RwLock::new(HashMap::new()),
         click_listener_active: RwLock::new(false),
         pending_clicks: RwLock::new(Vec::new()),
@@ -575,10 +579,10 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
         }
     }
 
-    Ok(Notifications {
+    Notifications {
         app: app.clone(),
         plugin,
-    })
+    }
 }
 
 /// Initialize COM for the current thread (apartment-threaded) and register a
@@ -925,7 +929,7 @@ impl<R: Runtime> crate::NotificationsBuilder<R> {
                 scheduled.SetGroup(g)?;
             }
 
-            self.plugin.notifier.AddToSchedule(&scheduled)?;
+            self.plugin.notifier()?.AddToSchedule(&scheduled)?;
         } else {
             // Immediate notification
             let toast = ToastNotification::CreateToastNotification(&toast_xml)?;
@@ -936,7 +940,7 @@ impl<R: Runtime> crate::NotificationsBuilder<R> {
 
             let claim = self.attach_activation_handlers(&toast)?;
 
-            if let Err(e) = self.plugin.notifier.Show(&toast) {
+            if let Err(e) = self.plugin.notifier().and_then(|n| n.Show(&toast)) {
                 if let Some((key, generation)) = claim {
                     self.plugin.forget_in_process_handler(&key, generation);
                 }
@@ -1064,7 +1068,7 @@ impl<R: Runtime> Notifications<R> {
 
     #[allow(unknown_lints, clippy::unused_async, clippy::unused_async_trait_impl)]
     pub async fn permission_state(&self) -> crate::Result<PermissionState> {
-        let setting = match self.plugin.notifier.Setting() {
+        let setting = match self.plugin.notifier().and_then(|n| n.Setting()) {
             Ok(setting) => setting,
             Err(e) => {
                 return permission_state_for_setting_error(e.code().0, self.plugin.packaged)
@@ -1176,7 +1180,8 @@ impl<R: Runtime> Notifications<R> {
 
     #[allow(unknown_lints, clippy::unused_async, clippy::unused_async_trait_impl)]
     pub async fn pending(&self) -> crate::Result<Vec<PendingNotification>> {
-        let scheduled = self.plugin.notifier.GetScheduledToastNotifications()?;
+        let notifier = self.plugin.notifier()?;
+        let scheduled = notifier.GetScheduledToastNotifications()?;
         let mut result = Vec::new();
 
         for i in 0..scheduled.Size()? {
@@ -1225,7 +1230,8 @@ impl<R: Runtime> Notifications<R> {
     }
 
     pub fn cancel(&self, notifications: Vec<i32>) -> crate::Result<()> {
-        let scheduled = self.plugin.notifier.GetScheduledToastNotifications()?;
+        let notifier = self.plugin.notifier()?;
+        let scheduled = notifier.GetScheduledToastNotifications()?;
         let ids_to_cancel: std::collections::HashSet<_> = notifications.into_iter().collect();
 
         for i in 0..scheduled.Size()? {
@@ -1241,7 +1247,7 @@ impl<R: Runtime> Notifications<R> {
             if !ids_to_cancel.contains(&id) {
                 continue;
             }
-            if let Err(e) = self.plugin.notifier.RemoveFromSchedule(&notification) {
+            if let Err(e) = notifier.RemoveFromSchedule(&notification) {
                 log::error!("Failed to cancel notification {id}: {e}");
             }
         }
@@ -1249,12 +1255,13 @@ impl<R: Runtime> Notifications<R> {
     }
 
     pub fn cancel_all(&self) -> crate::Result<()> {
-        let scheduled = self.plugin.notifier.GetScheduledToastNotifications()?;
+        let notifier = self.plugin.notifier()?;
+        let scheduled = notifier.GetScheduledToastNotifications()?;
         for i in 0..scheduled.Size()? {
             let Ok(notification) = scheduled.GetAt(i) else {
                 continue;
             };
-            if let Err(e) = self.plugin.notifier.RemoveFromSchedule(&notification) {
+            if let Err(e) = notifier.RemoveFromSchedule(&notification) {
                 log::error!("Failed to cancel scheduled notification: {e}");
             }
         }

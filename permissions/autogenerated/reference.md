@@ -31,6 +31,7 @@ It allows all notification related features.
 - `allow-create-channel`
 - `allow-open-notification-settings`
 - `allow-permission-state`
+- `allow-set-badge-count`
 - `allow-set-click-listener-active`
 - `allow-list-distributors`
 - `allow-set-distributor`
@@ -613,6 +614,32 @@ Enables the request_permission command without any pre-configured scope.
 <td>
 
 Denies the request_permission command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notifications:allow-set-badge-count`
+
+</td>
+<td>
+
+Enables the set_badge_count command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notifications:deny-set-badge-count`
+
+</td>
+<td>
+
+Denies the set_badge_count command without any pre-configured scope.
 
 </td>
 </tr>
