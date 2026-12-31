@@ -784,7 +784,7 @@ async function openNotificationSettings(): Promise<void> {
 }
 
 /**
- * Sets the number on the app icon; 0 takes it away. iOS and macOS only.
+ * Sets the number on the app icon; 0 takes it away. iOS, macOS and the packaged Windows app.
  *
  * @example
  * ```typescript

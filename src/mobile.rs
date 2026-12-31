@@ -129,6 +129,22 @@ impl<R: Runtime> Notifications<R> {
             .map_err(Into::into)
     }
 
+    /// Like [`Self::remove_active`], for notifications that have a tag. An empty list removes nothing (the Kotlin side reads it as "all").
+    #[cfg(target_os = "android")]
+    pub(crate) fn remove_active_tagged(
+        &self,
+        notifications: Vec<crate::commands::NotificationIdentifier>,
+    ) -> crate::Result<()> {
+        if notifications.is_empty() {
+            return Ok(());
+        }
+        let mut args = HashMap::new();
+        args.insert("notifications", notifications);
+        self.0
+            .run_mobile_plugin("removeActive", args)
+            .map_err(Into::into)
+    }
+
     pub async fn active(&self) -> crate::Result<Vec<ActiveNotification>> {
         self.0
             .run_mobile_plugin_async("getActive", ())

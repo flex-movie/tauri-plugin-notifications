@@ -8,6 +8,7 @@ use tauri::{AppHandle, Runtime, State, command, plugin::PermissionState};
 use crate::{NotificationData, Notifications, Result};
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(target_os = "android", derive(serde::Serialize))]
 #[allow(dead_code)]
 pub struct NotificationIdentifier {
     pub id: i32,
@@ -158,8 +159,14 @@ pub fn remove_active<R: Runtime>(
     notification: State<'_, Notifications<R>>,
     notifications: Vec<NotificationIdentifier>,
 ) -> Result<()> {
-    let ids: Vec<i32> = notifications.into_iter().map(|n| n.id).collect();
-    notification.remove_active(ids)
+    // Android names a notification by tag AND id. One that Firebase drew for a push has id 0 and only its tag tells it from the others.
+    #[cfg(target_os = "android")]
+    return notification.remove_active_tagged(notifications);
+    #[cfg(not(target_os = "android"))]
+    {
+        let ids: Vec<i32> = notifications.into_iter().map(|n| n.id).collect();
+        notification.remove_active(ids)
+    }
 }
 
 #[command]
@@ -214,8 +221,8 @@ pub fn open_notification_settings<R: Runtime>(
     notification.open_notification_settings()
 }
 
-/// The number on the app icon; 0 takes it away. Answers whether this platform has such a number: iOS and macOS do, the others answer
-/// `false` and change nothing.
+/// The number on the app icon; 0 takes it away. Answers whether this platform has such a number: iOS, macOS and the packaged Windows
+/// app do, the others answer `false` and change nothing.
 #[command]
 pub async fn set_badge_count<R: Runtime>(
     _app: AppHandle<R>,

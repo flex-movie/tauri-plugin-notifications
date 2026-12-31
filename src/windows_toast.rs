@@ -241,6 +241,8 @@ fn pick_input_value(inputs: &HashMap<String, String>, action_id: &str) -> Option
 
 /// `HRESULT_FROM_WIN32(ERROR_NOT_FOUND)`.
 const ERROR_NOT_FOUND_HRESULT: i32 = 0x8007_0490_u32.cast_signed();
+/// The notification service of Windows does not run (switched off, or no desktop session).
+const WPN_E_PLATFORM_UNAVAILABLE: i32 = 0x803E_0105_u32.cast_signed();
 
 /// Map a failed `ToastNotifier::Setting()` onto a permission state; `None`
 /// lets the error through. An unpackaged AUMID has no settings entry until it
@@ -248,12 +250,16 @@ const ERROR_NOT_FOUND_HRESULT: i32 = 0x8007_0490_u32.cast_signed();
 /// (observed, not documented). `Prompt` would wedge the caller — Windows has
 /// no runtime prompt, so `requestPermission` only re-queries this — and the
 /// first toast is what would create the entry. A packaged app always has one.
+/// Without the notification service nothing can be shown: `Denied`, as for a
+/// switch in the Windows settings.
 pub const fn permission_state_for_setting_error(
     hresult: i32,
     packaged: bool,
 ) -> Option<PermissionState> {
     if !packaged && hresult == ERROR_NOT_FOUND_HRESULT {
         Some(PermissionState::Granted)
+    } else if hresult == WPN_E_PLATFORM_UNAVAILABLE {
+        Some(PermissionState::Denied)
     } else {
         None
     }
@@ -594,14 +600,25 @@ mod tests {
     }
 
     #[test]
+    fn without_the_windows_notification_service_notifications_count_as_denied() {
+        for packaged in [true, false] {
+            assert_eq!(
+                permission_state_for_setting_error(WPN_E_PLATFORM_UNAVAILABLE, packaged),
+                Some(PermissionState::Denied)
+            );
+        }
+    }
+
+    #[test]
     fn a_tap_on_a_pushed_toast_carries_the_event_as_a_string_under_data() {
         // What flex-api puts in `launch=`: the event itself.
         let launch = r#"{"type":"social.follow","payload":{"userId":"7"}}"#;
         let decoded = decode_activation(launch, &HashMap::new());
         let click = decoded.click_payload().expect("a tap");
         assert_eq!(click["id"], Value::Null);
-        let event: Value = serde_json::from_str(click["data"]["event"].as_str().expect("event is a string"))
-            .expect("event is JSON");
+        let event: Value =
+            serde_json::from_str(click["data"]["event"].as_str().expect("event is a string"))
+                .expect("event is JSON");
         assert_eq!(event["type"], "social.follow");
         assert_eq!(event["payload"]["userId"], "7");
         assert!(decoded.claim_key().is_none());
@@ -613,7 +630,10 @@ mod tests {
         let click = decode_activation(launch, &HashMap::new())
             .click_payload()
             .expect("a tap");
-        assert_eq!(click, serde_json::json!({ "id": 42, "data": { "sessionId": "s-1" } }));
+        assert_eq!(
+            click,
+            serde_json::json!({ "id": 42, "data": { "sessionId": "s-1" } })
+        );
     }
 
     #[test]
@@ -630,7 +650,10 @@ mod tests {
         let payload = arrival_payload(&texts, r#"{"type":"social.follow","payload":{}}"#);
         assert_eq!(payload["title"], "Ana followed you");
         assert_eq!(payload["body"], "Tap to open");
-        assert_eq!(payload["extra"]["event"], r#"{"type":"social.follow","payload":{}}"#);
+        assert_eq!(
+            payload["extra"]["event"],
+            r#"{"type":"social.follow","payload":{}}"#
+        );
         let bare = arrival_payload(&[], "");
         assert_eq!(bare["title"], "");
         assert!(bare["extra"].as_object().expect("object").is_empty());

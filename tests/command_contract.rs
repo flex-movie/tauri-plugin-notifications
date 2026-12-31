@@ -19,6 +19,8 @@ const APP_COMMANDS: &[&str] = &[
     "set_click_listener_active",
     "notify",
     "set_badge_count",
+    "get_active",
+    "remove_active",
 ];
 
 /// Desktop only: `addPluginListener` goes through these on desktop, mobile has its own listener bridge.

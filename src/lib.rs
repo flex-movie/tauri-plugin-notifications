@@ -55,6 +55,8 @@ mod mobile;
 mod unifiedpush;
 #[cfg(all(target_os = "windows", not(feature = "notify-rust")))]
 mod windows;
+#[cfg(all(target_os = "windows", not(feature = "notify-rust")))]
+mod windows_badge;
 // The Windows backend's pure logic; `cfg(test)` so its tests run on any host.
 #[cfg(any(all(target_os = "windows", not(feature = "notify-rust")), test))]
 #[cfg_attr(
@@ -365,7 +367,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R, Option<PluginConfig>> {
             #[cfg(all(target_os = "macos", not(feature = "notify-rust")))]
             let notification = macos::init(app, api)?;
             #[cfg(all(target_os = "windows", not(feature = "notify-rust")))]
-            let notification = windows::init(app, api, windows_config)?;
+            let notification = windows::init(app, api, windows_config);
             app.manage(notification);
             Ok(())
         })
