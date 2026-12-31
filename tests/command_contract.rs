@@ -18,6 +18,7 @@ const APP_COMMANDS: &[&str] = &[
     "create_channel",
     "set_click_listener_active",
     "notify",
+    "set_badge_count",
 ];
 
 /// Desktop only: `addPluginListener` goes through these on desktop, mobile has its own listener bridge.

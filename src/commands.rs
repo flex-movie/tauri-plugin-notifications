@@ -214,6 +214,17 @@ pub fn open_notification_settings<R: Runtime>(
     notification.open_notification_settings()
 }
 
+/// The number on the app icon; 0 takes it away. Answers whether this platform has such a number: iOS and macOS do, the others answer
+/// `false` and change nothing.
+#[command]
+pub async fn set_badge_count<R: Runtime>(
+    _app: AppHandle<R>,
+    notification: State<'_, Notifications<R>>,
+    count: u32,
+) -> Result<bool> {
+    notification.set_badge_count(count).await
+}
+
 #[command]
 pub fn list_channels<R: Runtime>(
     _app: AppHandle<R>,

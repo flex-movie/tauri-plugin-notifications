@@ -331,6 +331,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R, Option<PluginConfig>> {
             commands::create_channel,
             commands::delete_channel,
             commands::open_notification_settings,
+            commands::set_badge_count,
             commands::list_channels,
             #[cfg(desktop)]
             listeners::register_listener,

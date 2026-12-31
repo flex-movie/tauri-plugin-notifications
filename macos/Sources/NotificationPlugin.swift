@@ -93,6 +93,10 @@ struct SetClickListenerActiveArgs: Decodable {
   let active: Bool
 }
 
+struct SetBadgeCountArgs: Decodable {
+  let count: Int
+}
+
 struct RemoveActiveNotification: Decodable {
   let id: Int
 }
@@ -317,6 +321,20 @@ class NotificationPlugin {
     })
 
     return try ret.toJSONString()
+  }
+
+  /// The number on the Dock icon; 0 takes it away. The label is this process's own; the system's number is the one a push sets while
+  /// the app is closed, so both follow.
+  public func setBadgeCount(args: RustString) async throws(FFIResult) {
+    let count = try args.decode(SetBadgeCountArgs.self).count
+    await MainActor.run {
+      NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
+    }
+    do {
+      try await UNUserNotificationCenter.current().setBadgeCount(count)
+    } catch {
+      throw FFIResult.Err(RustString(error.localizedDescription))
+    }
   }
 
   public func setClickListenerActive(args: RustString) throws(FFIResult) {

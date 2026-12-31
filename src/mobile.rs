@@ -192,6 +192,25 @@ impl<R: Runtime> Notifications<R> {
         )));
     }
 
+    /// Set the number on the app icon; 0 takes it away. Android has no system call for it: nothing changes and the answer is `false`.
+    #[cfg_attr(target_os = "android", allow(clippy::unused_async))]
+    pub async fn set_badge_count(&self, count: u32) -> crate::Result<bool> {
+        #[cfg(target_os = "ios")]
+        {
+            let mut args = HashMap::new();
+            args.insert("count", count);
+            self.0
+                .run_mobile_plugin_async::<()>("setBadgeCount", args)
+                .await?;
+            Ok(true)
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = count;
+            Ok(false)
+        }
+    }
+
     /// Open this app's notification settings (Android `ACTION_APP_NOTIFICATION_SETTINGS`). iOS and macOS have a settings URL
     /// the host app opens itself, so this is Android only.
     pub fn open_notification_settings(&self) -> crate::Result<()> {

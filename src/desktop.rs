@@ -610,6 +610,12 @@ impl<R: Runtime> Notifications<R> {
         )))
     }
 
+    /// Set the number on the app icon. There is none here, so this changes nothing and answers `false`.
+    #[allow(clippy::unused_async)]
+    pub async fn set_badge_count(&self, _count: u32) -> crate::Result<bool> {
+        Ok(false)
+    }
+
     /// Open the app's notification settings (Android only).
     pub fn open_notification_settings(&self) -> crate::Result<()> {
         Err(crate::Error::Io(std::io::Error::other(

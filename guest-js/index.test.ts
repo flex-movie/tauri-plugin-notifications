@@ -29,6 +29,7 @@ import {
   createChannel,
   removeChannel,
   openNotificationSettings,
+  setBadgeCount,
   channels,
   onNotificationReceived,
   onAction,
@@ -837,6 +838,16 @@ describe("Notification Functions", () => {
         "plugin:notifications|create_channel",
         { channel },
       );
+    });
+  });
+
+  describe("setBadgeCount", () => {
+    it.each([3, 0])("hands %i to the plugin and passes its answer on", async (count) => {
+      mockInvoke.mockResolvedValue(false);
+
+      await expect(setBadgeCount(count)).resolves.toBe(false);
+
+      expect(mockInvoke).toHaveBeenCalledWith("plugin:notifications|set_badge_count", { count });
     });
   });
 

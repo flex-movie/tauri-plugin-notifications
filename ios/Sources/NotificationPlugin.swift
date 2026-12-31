@@ -153,6 +153,10 @@ struct SetClickListenerActiveArgs: Decodable {
   let active: Bool
 }
 
+struct SetBadgeCountArgs: Decodable {
+  let count: Int
+}
+
 class NotificationPlugin: Plugin {
   let notificationHandler = NotificationHandler()
   let notificationManager = NotificationManager()
@@ -382,6 +386,25 @@ class NotificationPlugin: Plugin {
       })
       invoke.resolve(ret)
     })
+  }
+
+  /// The number on the app icon; 0 takes it away.
+  @objc func setBadgeCount(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(SetBadgeCountArgs.self)
+    if #available(iOS 16.0, *) {
+      UNUserNotificationCenter.current().setBadgeCount(args.count) { error in
+        if let error {
+          invoke.reject(error.localizedDescription)
+        } else {
+          invoke.resolve()
+        }
+      }
+    } else {
+      DispatchQueue.main.async {
+        UIApplication.shared.applicationIconBadgeNumber = args.count
+        invoke.resolve()
+      }
+    }
   }
 
   @objc func setClickListenerActive(_ invoke: Invoke) {

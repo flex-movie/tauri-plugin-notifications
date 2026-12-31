@@ -71,6 +71,7 @@ mod ffi {
         fn removeAllActive(&self) -> Result<(), FFIResult>;
         async fn getActive(&self) -> Result<String, FFIResult>;
         fn setClickListenerActive(&self, args: String) -> Result<(), FFIResult>;
+        async fn setBadgeCount(&self, args: String) -> Result<(), FFIResult>;
     }
 }
 
@@ -338,6 +339,22 @@ impl<R: Runtime> Notifications<R> {
         Err(crate::Error::Io(std::io::Error::other(
             "Notification channels are not supported on macOS",
         )))
+    }
+
+    /// Set the number on the Dock icon; 0 takes it away.
+    pub async fn set_badge_count(&self, count: u32) -> crate::Result<bool> {
+        validation::require_bundle()?;
+
+        let mut args = HashMap::new();
+        args.insert("count", count);
+        self.plugin
+            .setBadgeCount(
+                serde_json::to_string(&args)
+                    .map_err(crate::error::PluginInvokeError::CannotSerializePayload)?,
+            )
+            .await
+            .parse_void()?;
+        Ok(true)
     }
 
     /// Open the app's notification settings (Android only).

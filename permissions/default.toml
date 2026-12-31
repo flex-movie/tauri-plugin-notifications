@@ -33,6 +33,7 @@ permissions = [
   "allow-create-channel",
   "allow-open-notification-settings",
   "allow-permission-state",
+  "allow-set-badge-count",
   "allow-set-click-listener-active",
   "allow-list-distributors",
   "allow-set-distributor",

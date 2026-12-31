@@ -784,6 +784,21 @@ async function openNotificationSettings(): Promise<void> {
 }
 
 /**
+ * Sets the number on the app icon; 0 takes it away. iOS and macOS only.
+ *
+ * @example
+ * ```typescript
+ * import { setBadgeCount } from '@choochmeque/tauri-plugin-notifications-api';
+ * await setBadgeCount(3);
+ * ```
+ *
+ * @returns A promise resolving to `false` on a platform without such a number, where nothing changed.
+ */
+async function setBadgeCount(count: number): Promise<boolean> {
+  return await invoke("plugin:notifications|set_badge_count", { count });
+}
+
+/**
  * Retrieves the list of notification channels.
  *
  * @example
@@ -930,6 +945,7 @@ export {
   createChannel,
   removeChannel,
   openNotificationSettings,
+  setBadgeCount,
   channels,
   onNotificationReceived,
   onAction,
