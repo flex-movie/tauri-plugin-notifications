@@ -1279,10 +1279,13 @@ impl<R: Runtime> Notifications<R> {
         )))
     }
 
-    /// Set the number on the app icon. Not done on Windows yet, so this changes nothing and answers `false`.
-    #[allow(clippy::unused_async)]
-    pub async fn set_badge_count(&self, _count: u32) -> crate::Result<bool> {
-        Ok(false)
+    /// Set the number on the taskbar icon; 0 takes it away. Only the packaged app has one: an unpackaged run changes nothing and answers `false`.
+    pub async fn set_badge_count(&self, count: u32) -> crate::Result<bool> {
+        if !self.plugin.packaged {
+            return Ok(false);
+        }
+        crate::windows_badge::set(count)?;
+        Ok(true)
     }
 
     /// Open the app's notification settings (Android only).
