@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.webkit.WebView
 import app.tauri.PermissionState
@@ -25,6 +26,12 @@ import app.tauri.plugin.Plugin
 import com.google.firebase.messaging.FirebaseMessaging
 
 const val LOCAL_NOTIFICATIONS = "permissionState"
+
+/**
+ * Firebase puts its message id on the intent of every notification it shows, and no sender can set a key with this prefix.
+ * Other intents carry extras too: Chrome adds `com.android.browser.application_id` to every link it hands to an app.
+ */
+internal fun isPushTap(extras: Bundle): Boolean = extras.containsKey("google.message_id")
 
 @InvokeArg
 class PluginConfig {
@@ -229,8 +236,8 @@ class NotificationPlugin(private val activity: Activity): Plugin(activity) {
 
   private fun extractPushNotificationData(intent: Intent): JSObject? {
     val extras = intent.extras ?: return null
-    // Skip if no extras or if it's a regular app launch
-    if (extras.isEmpty) return null
+    // A regular app launch, or a link from another app
+    if (!isPushTap(extras)) return null
 
     Logger.debug(Logger.tags(TAG), "extractPushNotificationData - all extras: ${extras.keySet().map { "$it=${extras.getString(it)}" }}")
 
